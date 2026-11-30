@@ -14,20 +14,45 @@ public class ConexionDatabase {
      * @return Conexión JDBC lista para usar y cerrar por quien la solicitó.
      * @throws SQLException si no se puede leer la configuración o conectar.
      */
-    public static Connection getConnection() throws SQLException {
-        Properties properties = new Properties();
+    public static Connection getConnection() {
+        try {
+            if (connection == null || connection.isClosed()) {
+                File archivoConfig = new File("config.properties");
+                if (!archivoConfig.exists() || !archivoConfig.isFile()) {
+                    throw new IllegalStateException(
+                        "No se encontró el archivo config.properties. Crea el archivo a partir de config.properties.example."
+                    );
+                }
 
-        try (FileInputStream input = new FileInputStream("config.properties")) {
-            properties.load(input);
+                Properties properties = new Properties();
+                try (FileInputStream fis = new FileInputStream(archivoConfig)) {
+                    properties.load(fis);
+                }
+
+                String url = properties.getProperty("URL");
+                String user = properties.getProperty("USERNAME");
+                String password = properties.getProperty("PASSWORD");
+
+                if (url == null || url.isBlank() || user == null || user.isBlank() || password == null) {
+                    throw new IllegalStateException(
+                        "El archivo config.properties debe contener las claves URL, USERNAME y PASSWORD."
+                    );
+                }
+
+                connection = DriverManager.getConnection(url.trim(), user.trim(), password.trim());
+            }
+            return connection;
+        } catch (SQLException error) {
+            throw new IllegalStateException(
+                "No se pudo conectar a la base de datos. Revisa config.properties. Detalle: " + error.getMessage(),
+                error
+            );
         } catch (IOException e) {
-            throw new SQLException("No se pudo leer config.properties.", e);
+            throw new IllegalStateException(
+                "Error al leer config.properties: " + e.getMessage(),
+                e
+            );
         }
-
-        String url = getRequiredProperty(properties, "URL");
-        String user = getRequiredProperty(properties, "USERNAME");
-        String password = getRequiredProperty(properties, "PASSWORD");
-
-        return DriverManager.getConnection(url, user, password);
     }
 
     private static String getRequiredProperty(Properties properties, String key) throws SQLException {
